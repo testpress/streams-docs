@@ -15,7 +15,11 @@ https://app.tpstreams.com/api/v1/<organization_id>/assets/<asset_id>/start_live_
 
 This endpoint only works for interactive live streams. Broadcast live streams start when the encoder starts streaming.
 
-For valid requests the API server returns `200 OK` with the live stream asset, now in the `Streaming` status:
+This call opens the session so that the host and attendees can join. The live stream stays in `Not Started` until someone joins the stage, either the host or an attendee. It then moves to `Streaming`.
+
+Call this API just before the host is ready to join.
+
+For valid requests the API server returns `200 OK` with the live stream asset:
 
 ```json
 {
@@ -25,14 +29,15 @@ For valid requests the API server returns `200 OK` with the live stream asset, n
     "live_stream": {
         "type": "interactive",
         "external_session_id": "6a9d565031ba022f16368188",
-        "status": "Streaming",
-        "start": "2026-11-05 15:30:00",
+        "status": "Not Started",
+        "start": null,
         "enable_drm": true
     }
 }
 ```
 
-Calling start on a live stream that is already `Streaming` returns the same response and changes nothing.
+- `start` is `null` until the live stream moves to `Streaming`, unless you set a `start` time when you created it.
+- You can call start again while the live stream is `Not Started`. If it is already `Streaming`, the API returns the live stream asset and changes nothing.
 
 **Errors**
 
@@ -67,12 +72,12 @@ If the host ends the session from the studio, the live stream also moves to `Com
 
 | Status      | Description |
 | ----------- | ----------- |
-| Not Started | The live stream is created and waiting to be started. |
-| Streaming   | The session is live. Hosts and attendees can join. |
+| Not Started | The live stream is created, but no one has joined the stage yet. It stays in this status after you call the start API. |
+| Streaming   | Someone has joined the stage and the live stream is live. |
 | Completed   | The session has ended. The `playback_url` now plays the recording. |
 
 ## Webhooks
 
-If you have [registered a webhook](../webhooks.md), TPStreams sends the live stream asset to it on every status change: when the live stream is created (`Not Started`), started (`Streaming`) and ended (`Completed`). The payload has the same format as [broadcast live stream webhooks](../live-stream-api/webhook-response.md), with `live_stream.type` set to `interactive`.
+If you have [registered a webhook](../webhooks.md), TPStreams sends the live stream asset to it on every status change: when the live stream is created (`Not Started`), when someone joins the stage (`Streaming`) and when it ends (`Completed`). Calling the start API does not send a webhook. The payload has the same format as [broadcast live stream webhooks](../live-stream-api/webhook-response.md), with `live_stream.type` set to `interactive`.
 
 After the session ends, TPStreams also notifies your webhook when the [recording and transcript are ready](recording-and-transcript#webhooks).

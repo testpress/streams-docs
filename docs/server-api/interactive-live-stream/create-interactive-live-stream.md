@@ -57,7 +57,7 @@ For valid requests the API server returns `201 Created` with the live stream ass
 - Use the asset `id` in all later API calls for this live stream.
 - `external_session_id` identifies the interactive session. It is only returned for interactive live streams.
 - Broadcast-only fields such as `rtmp_url` and `stream_key` are returned as `null` and can be ignored. Users join and watch through the [access token](access-tokens-and-embedding) `playback_url`.
-- The live stream stays in `Not Started` until you [start it](start-and-stop#start-a-live-stream), even if a `start` time is set.
+- The live stream stays in `Not Started` until you [start it](start-and-stop#start-a-live-stream) and someone joins the stage, even if a `start` time is set.
 
 ### Errors
 

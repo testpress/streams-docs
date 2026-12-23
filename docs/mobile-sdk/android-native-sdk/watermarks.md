@@ -4,110 +4,208 @@ sidebar_position: 4
 
 # Watermarks
 
-Display one or more text and image watermarks over video playback by passing `BaseWatermarkConfig` entries (`TextWatermarkConfig` and `ImageWatermarkConfig`) to `TPStreamsPlayerView.setWatermarks()`. Watermarks render above the video content and adjust automatically on screen resize, orientation changes, and fullscreen toggles. Pass an empty list or call `clearWatermarks()` to remove all watermarks.
+`TPStreamsPlayerView` supports overlaying one or more **text** and **image** watermarks over the active video area (`exo_content_frame`).
 
-:::caution Migration Notice
-`WatermarkConfig` is currently retained as a `typealias` for backward compatibility. Please update your code to use `TextWatermarkConfig`, as `WatermarkConfig` will be deprecated in upcoming releases.
-:::
+## Quick Start
 
-## Usage
+Use `setWatermarks()` on `TPStreamsPlayerView` to apply watermarks and `clearWatermarks()` to remove them:
 
 ```kotlin
-import com.tpstreams.player.TextWatermarkConfig
-import com.tpstreams.player.ImageWatermarkConfig
-import com.tpstreams.player.WatermarkAnimation
-import com.tpstreams.player.WatermarkAnimationType
-
-val watermarks = listOf(
-    // Text watermark with ping-pong animation
-    TextWatermarkConfig(
-        text = "user@example.com",
-        x = 0,
-        y = 50,
-        color = 0xFFFFFFFF.toInt(),
-        textSize = 16f,
-        opacity = 0.5f,
-        animation = WatermarkAnimation(
-            type = WatermarkAnimationType.PING_PONG,
-            duration = 10000L
+playerView.setWatermarks(
+    listOf(
+        TextWatermarkConfig(
+            text = "user@example.com",
+            x = 10,
+            y = 10,
+            opacity = 0.4f
+        ),
+        ImageWatermarkConfig(
+            imageUrl = "https://example.com/logo.png",
+            width = 64,
+            height = 32,
+            x = 92,
+            y = 88
         )
-    ),
-    // Static text watermark
-    TextWatermarkConfig(
-        text = "CONFIDENTIAL",
-        x = 50,
-        y = 10,
-        color = 0xFFFF0000.toInt(),
-        textSize = 14f,
-        opacity = 0.3f
-    ),
-    // Image watermark (e.g., instructor avatar or brand logo)
-    ImageWatermarkConfig(
-        imageUrl = "https://example.com/branding/logo.png",
-        width = 48,
-        height = 48,
-        x = 92,
-        y = 88,
-        opacity = 1.0f
     )
 )
 
-// Apply watermarks
-binding.tpPlayerView.setWatermarks(watermarks)
+// Remove all active watermarks
+playerView.clearWatermarks()
+```
 
-// Remove all watermarks
-binding.tpPlayerView.clearWatermarks()
+:::note
+Calling `setWatermarks(...)` replaces all currently displayed watermarks. Cached static bitmaps on `TPStreamsPlayerView` are automatically reused across calls when the image source and display size match.
+:::
+
+---
+
+## Positioning & Layout
+
+- Both `TextWatermarkConfig` and `ImageWatermarkConfig` implement `BaseWatermarkConfig`, which provides `x`, `y`, and `opacity`.
+- Watermarks are placed inside `exo_content_frame` (`AspectRatioFrameLayout`), so coordinates are relative to the rendered video frame rather than the outer player container.
+- `x` and `y` are percentages from `0` to `100` (`0, 0` is top-left, `50, 50` is centered, `100, 100` is bottom-right).
+- Watermark views are non-clickable and non-focusable, so they do not intercept touch or D-pad events.
+
+---
+
+## Text Watermark (`TextWatermarkConfig`)
+
+`WatermarkConfig` is retained as a `typealias` for `TextWatermarkConfig` for backward compatibility.
+
+### Parameters
+
+| Property | Type | Default | Constraints / Notes |
+| :--- | :--- | :--- | :--- |
+| `text` | `String` | *(required)* | Must not be blank. |
+| `x` | `Int` | `0` | Horizontal position percentage (`0..100`). Ignored when `WatermarkAnimationType.RANDOM` is used. |
+| `y` | `Int` | `0` | Vertical position percentage (`0..100`). Ignored when `WatermarkAnimationType.RANDOM` is used. |
+| `color` | `Int` | `Color.WHITE` | Android color int (e.g., `Color.WHITE`, `0x80FFFFFF.toInt()`). |
+| `textSize` | `Float` | `14f` | Font size in `sp`. |
+| `opacity` | `Float` | `0.3f` | Alpha from `0.0f` (transparent) to `1.0f` (opaque). |
+| `animation` | `WatermarkAnimation?` | `null` | Optional movement animation during playback. |
+
+### Behavior
+
+- **Visibility:** Always visible once attached, regardless of whether player controls are shown.
+- **Animation state:** Movement runs while the video is playing and pauses when playback is paused, ended (`Player.STATE_ENDED`), or the view is detached.
+
+### Example
+
+```kotlin
+val textWatermark = TextWatermarkConfig(
+    text = "ID: 98421 • 192.168.1.1",
+    x = 50,
+    y = 90,
+    color = Color.YELLOW,
+    textSize = 12f,
+    opacity = 0.35f,
+    animation = WatermarkAnimation(
+        type = WatermarkAnimationType.RANDOM,
+        duration = 8_000L
+    )
+)
+
+playerView.setWatermarks(listOf(textWatermark))
 ```
 
 ---
 
-## Configuration Types
+## Image Watermark (`ImageWatermarkConfig`)
 
-Both text and image watermark configurations implement `BaseWatermarkConfig`.
+Supports static images (PNG, JPEG, WebP, etc.) and animated GIFs from a remote URL, an app asset, or raw encoded bytes.
 
-### TextWatermarkConfig Properties
+### Constructors
 
-Use `TextWatermarkConfig` to overlay text strings (e.g., user email, username, or timestamp) for piracy protection.
+**Remote URL:**
 
-| Property | Type | Default | Description |
+```kotlin
+ImageWatermarkConfig(
+    imageUrl = "https://example.com/watermark.png",
+    width = 48,
+    height = 48,
+    x = 92,
+    y = 88,
+    opacity = 1.0f,
+    showWhenControlsVisible = false,
+    cornerRadius = 0f,
+    source = null,
+    animation = null
+)
+```
+
+**Local source:**
+
+```kotlin
+ImageWatermarkConfig(
+    source = ImageWatermarkSource.Asset("watermark.png"),
+    width = 48,
+    height = 48,
+    x = 92,
+    y = 88,
+    opacity = 1.0f,
+    showWhenControlsVisible = false,
+    cornerRadius = 0f,
+    animation = null
+)
+```
+
+:::caution
+Supply **either** a non-blank `imageUrl` (with `source = null`) **or** a `source` (with `imageUrl = ""`). Passing both or neither throws an `IllegalArgumentException`.
+:::
+
+### Parameters
+
+| Property | Type | Default | Constraints / Notes |
 | :--- | :--- | :--- | :--- |
-| `text` | `String` | — | Watermark text (required, cannot be blank) |
-| `x` | `Int` | `0` | Horizontal position as a percentage of the player view width (`0`–`100`) |
-| `y` | `Int` | `0` | Vertical position as a percentage of the player view height (`0`–`100`) |
-| `color` | `Int` | `0xFFFFFFFF.toInt()` | Watermark text color as an ARGB integer (default: white) |
-| `textSize` | `Float` | `14f` | Text size in SP |
-| `opacity` | `Float` | `0.3f` | Opacity from `0.0` (transparent) to `1.0` (opaque) |
-| `animation` | `WatermarkAnimation?` | `null` | Optional animation configuration; `null` renders a static watermark |
+| `imageUrl` | `String` | *(required in URL constructor)* | Image URL (PNG recommended for transparency). Must be empty when `source` is provided. Downloads are capped at **10 MiB** with 5s connect/read timeouts. |
+| `source` | `ImageWatermarkSource?` | `null` | Local image source (`Asset` or `Bytes`). |
+| `width` | `Int` | `48` | Container width in `dp`. Must be `> 0`. |
+| `height` | `Int` | `48` | Container height in `dp`. Must be `> 0`. |
+| `x` | `Int` | `92` | Horizontal position percentage (`0..100`). Ignored for `RANDOM` animation. |
+| `y` | `Int` | `88` | Vertical position percentage (`0..100`). Ignored for `RANDOM` animation. |
+| `opacity` | `Float` | `1.0f` | Alpha from `0.0f` to `1.0f`. |
+| `showWhenControlsVisible` | `Boolean` | `false` | When `false`, fades out (`150ms`) while player controls are visible. |
+| `cornerRadius` | `Float` | `0f` | Corner radius in `dp`, applied to the displayed image bounds and clamped to half of the shorter displayed side. Negative or non-finite values are treated as `0`. |
+| `animation` | `WatermarkAnimation?` | `null` | Optional movement animation during playback. |
 
-### ImageWatermarkConfig Properties
+### Local Sources (`ImageWatermarkSource`)
 
-Use `ImageWatermarkConfig` to display remote image overlays such as instructor avatars or brand logos.
+- **`ImageWatermarkSource.Asset(path: String)`** — Loads an image relative to the app's `assets/` directory (`path` must not be blank).
+  ```kotlin
+  ImageWatermarkConfig(
+      source = ImageWatermarkSource.Asset("watermarks/brand.png"),
+      width = 80,
+      height = 32
+  )
+  ```
+- **`ImageWatermarkSource.Bytes(bytes: ByteArray)`** — Uses encoded image bytes in memory (must not be empty). Copies the byte array defensively and compares instances by byte content.
+  ```kotlin
+  ImageWatermarkConfig(
+      source = ImageWatermarkSource.Bytes(pngByteArray),
+      width = 48,
+      height = 48,
+      cornerRadius = 8f
+  )
+  ```
 
-| Property | Type | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `imageUrl` | `String` | — | HTTPS URL of the image to display (required, PNG recommended for transparency) |
-| `width` | `Int` | `48` | Width in `dp` (must be greater than 0) |
-| `height` | `Int` | `48` | Height in `dp` (must be greater than 0) |
-| `x` | `Int` | `92` | Horizontal position percentage (`0`–`100`, default places towards bottom-right) |
-| `y` | `Int` | `88` | Vertical position percentage (`0`–`100`, default places towards bottom-right) |
-| `opacity` | `Float` | `1.0f` | Opacity from `0.0` (transparent) to `1.0` (opaque) |
+### Behavior & Caching
+
+- **Scaling:** Images use `ImageView.ScaleType.FIT_CENTER` inside the `width` × `height` `dp` box and are downsampled when decoding large images.
+- **GIF support:** Animated GIFs (`GIF87a` / `GIF89a`) animate on **Android 9 (API 28) and later**, and display as a static frame on older versions. GIF animation pauses when hidden by controls or when the view is detached.
+- **Controls visibility:** By default (`showWhenControlsVisible = false`), image watermarks fade out when player controls appear and fade back in when controls hide. Set `showWhenControlsVisible = true` to keep the watermark visible over controls.
+- **Caching:** Decoded static bitmaps are cached in an `LruCache` on `TPStreamsPlayerView` keyed by source and target pixel dimensions. Animated GIFs bypass the bitmap cache.
 
 ---
 
-## WatermarkAnimation / WatermarkAnimationType
+## Animations (`WatermarkAnimation`)
 
-`WatermarkAnimation` is supported on `TextWatermarkConfig` and accepts a `type` (`WatermarkAnimationType`) and `duration` in milliseconds (default `10000L`, minimum `100L`).
+Both text and image watermarks support movement during playback via `WatermarkAnimation`:
 
-Supported animation types:
-- **`PING_PONG`** (`WatermarkAnimationType.PING_PONG`): Moves the watermark horizontally from the left edge to the right edge and back, taking the configured duration per leg. The `y` position is preserved, while the initial `x` coordinate is animated.
-- **`RANDOM`** (`WatermarkAnimationType.RANDOM`): Repositions the watermark to random coordinates across the player view every `duration` milliseconds. Both `x` and `y` initial coordinates are randomized.
+```kotlin
+data class WatermarkAnimation(
+    val type: WatermarkAnimationType,
+    val duration: Long = 10_000L // Minimum effective duration: 100ms
+)
+```
+
+| Type | Behavior |
+| :--- | :--- |
+| `WatermarkAnimationType.PING_PONG` | Moves horizontally back and forth across the video width at the configured `y` position. `duration` is the one-way sweep time. |
+| `WatermarkAnimationType.RANDOM` | Jumps to a new random `(x, y)` position within the active video area every `duration` ms. Configured `x` and `y` are ignored. |
 
 ---
 
-## Behavior & Features
+## Java Usage
 
-- **Asynchronous Image Loading:** Images configured in `ImageWatermarkConfig` are fetched asynchronously in the background and downsampled efficiently to minimize memory footprint.
-- **Controls Auto-Hide:** Image watermark overlays automatically and smoothly fade out when player controls are visible and fade back in when controls hide, avoiding visual clutter over playback buttons.
-- **Responsive Layout:** Watermarks remain fully visible within the active video area and automatically reposition during screen rotation, fullscreen toggles, and view resizing.
-- **Playback Sync:** Animated watermarks automatically pause during buffering or when video playback is paused, and resume when playback continues.
-- **Lifecycle Cleanup:** Calling `clearWatermarks()` stops all active animations and removes all watermark overlays from the player view.
+All config constructors use `@JvmOverloads`, so optional trailing parameters can be omitted in Java:
+
+```java
+playerView.setWatermarks(Arrays.asList(
+    new TextWatermarkConfig("user-123", 10, 10),
+    new ImageWatermarkConfig(
+        new ImageWatermarkSource.Asset("logo.png"),
+        48,
+        48
+    )
+));
+```

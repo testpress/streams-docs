@@ -4,102 +4,247 @@ sidebar_position: 4
 
 # Watermarks
 
-Display one or more text and image watermarks over video playback by passing `BaseWatermarkConfig` entries (`TextWatermarkConfig` and `ImageWatermarkConfig`) to `setWatermarks(_:)`. Watermarks render above the video and subtitles but below the player controls on both SwiftUI and UIKit paths. Pass an empty list to remove all watermarks.
+`TPStreamsSDK` supports displaying one or more **text** and **image** watermarks over video playback in both **SwiftUI** (`TPStreamPlayerView`) and **UIKit** (`TPStreamPlayerViewController`).
 
-:::caution Migration Notice
-`WatermarkConfig` is currently retained as a `typealias` for backward compatibility. Please update your code to use `TextWatermarkConfig`, as `WatermarkConfig` will be deprecated in upcoming releases.
-:::
+Watermarks are configured via `TPStreamPlayerConfigurationBuilder.setWatermarks(_:)`, which accepts `[BaseWatermarkConfig]`. Both `TextWatermarkConfig` (aliased as `WatermarkConfig`) and `ImageWatermarkConfig` conform to `BaseWatermarkConfig`.
 
-## Usage
+## Quick Start
+
+### SwiftUI
 
 ```swift
+import SwiftUI
 import TPStreamsSDK
 
-let config = TPStreamPlayerConfigurationBuilder()
-    .setWatermarks([
-        // Animated text watermark
+struct VideoPlayerScreen: View {
+    private static let watermarks: [BaseWatermarkConfig] = [
         TextWatermarkConfig(
             text: "user@example.com",
-            x: 0,
+            x: 50,
             y: 50,
             color: 0xFFFFFFFF,
-            textSize: 16,
-            opacity: 0.5,
+            textSize: 14,
+            opacity: 0.4,
             animation: WatermarkAnimation(type: .pingPong, duration: 10000)
         ),
-        // Static text watermark
-        TextWatermarkConfig(
-            text: "CONFIDENTIAL",
-            x: 50,
-            y: 10,
-            color: 0xFFFF0000,
-            textSize: 14,
-            opacity: 0.3
-        ),
-        // Image watermark (e.g., instructor avatar or brand logo)
         ImageWatermarkConfig(
-            imageUrl: "https://example.com/branding/logo.png",
-            width: 48,
-            height: 48,
-            x: 92,
-            y: 88,
-            opacity: 1.0
+            source: .asset("sample-watermark"),
+            width: 50,
+            height: 50,
+            y: 80,
+            opacity: 0.9,
+            showWhenControlsVisible: true,
+            cornerRadius: 8,
+            animation: WatermarkAnimation(type: .pingPong)
         )
-    ])
-    .build()
+    ]
+
+    var body: some View {
+        let player = TPAVPlayer(assetID: "YOUR_ASSET_ID", accessToken: "YOUR_ACCESS_TOKEN")
+        let config = TPStreamPlayerConfigurationBuilder()
+            .setWatermarks(Self.watermarks)
+            .build()
+
+        TPStreamPlayerView(player: player, playerViewConfig: config)
+            .frame(height: 240)
+    }
+}
 ```
 
-On iOS, watermarks are defined via configuration. On the UIKit path, you can mutate `TPStreamPlayerViewController.config.watermarks` at runtime to update or re-apply them without recreating the player.
+:::tip
+When using `.bytes(Data)` in SwiftUI, store the `ImageWatermarkConfig` (or `Data`) outside `body` (e.g., `static let` or `@State`) so SwiftUI updates can short-circuit `Data` equality checks without reallocating buffers.
+:::
+
+### UIKit
+
+```swift
+import UIKit
+import TPStreamsSDK
+
+class PlayerViewController: UIViewController {
+    private var playerViewController: TPStreamPlayerViewController?
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+
+        let player = TPAVPlayer(assetID: "YOUR_ASSET_ID", accessToken: "YOUR_ACCESS_TOKEN")
+        let config = TPStreamPlayerConfigurationBuilder()
+            .setWatermarks([
+                TextWatermarkConfig(text: "user@example.com", x: 50, y: 50),
+                ImageWatermarkConfig(source: .url("https://example.com/logo.png"))
+            ])
+            .build()
+
+        let vc = TPStreamPlayerViewController()
+        vc.player = player
+        vc.config = config
+        playerViewController = vc
+
+        addChild(vc)
+        view.addSubview(vc.view)
+        vc.view.frame = view.bounds
+        vc.didMove(toParent: self)
+
+        player.play()
+    }
+}
+```
+
+You can also update watermarks at runtime on `TPStreamPlayerViewController` by reassigning `vc.config`—setting an empty array removes all watermarks.
 
 ---
 
-## Configuration Types
+## Text Watermark (`TextWatermarkConfig`)
 
-Both text and image watermark configurations conform to `BaseWatermarkConfig`.
+`TextWatermarkConfig` (also available via the `WatermarkConfig` typealias) renders a text label over the video content area.
 
-### TextWatermarkConfig Properties
+### Parameters
 
-Use `TextWatermarkConfig` to overlay text strings (e.g., user email, ID, or notice) for content protection.
-
-| Property | Type | Default | Description |
+| Parameter | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `text` | `String` | — | Watermark text (required) |
-| `x` | `Int64` | `0` | Horizontal position as a percentage of the player view width (`0`–`100`) |
-| `y` | `Int64` | `0` | Vertical position as a percentage of the player view height (`0`–`100`) |
-| `color` | `Int64` | `0xFFFFFFFF` | Watermark text color as an ARGB integer value (default: white) |
-| `textSize` | `Double` | `14` | Text size in points |
-| `opacity` | `Double` | `0.3` | Opacity from `0.0` (transparent) to `1.0` (opaque) |
-| `animation` | `WatermarkAnimation?` | `nil` | Optional animation; `nil` renders a static watermark |
+| `text` | `String` | *(required)* | Text to display. |
+| `x` | `Int64` | `0` | Horizontal position percentage (`0...100`) of the available video width. Ignored when `animation` is `.pingPong` or `.random`. |
+| `y` | `Int64` | `0` | Vertical position percentage (`0...100`) of the available video height. Ignored when `animation` is `.random`. |
+| `color` | `Int64` | `0xFFFFFFFF` | Text color in `0xAARRGGBB` (ARGB) format. |
+| `textSize` | `Double` | `14` | Font size in points. |
+| `opacity` | `Double` | `0.3` | Opacity in `0.0...1.0` (clamped). |
+| `animation` | `WatermarkAnimation?` | `nil` | Optional movement animation while video is playing (`nil` = static). |
 
-### ImageWatermarkConfig Properties
+### Examples
 
-Use `ImageWatermarkConfig` to display remote image overlays such as instructor avatars or company branding.
+**Static text watermark:**
 
-| Property | Type | Default | Description |
+```swift
+TextWatermarkConfig(
+    text: "user@example.com",
+    x: 50,
+    y: 50,
+    color: 0xFFFFFFFF,
+    textSize: 14,
+    opacity: 0.3
+)
+```
+
+**Animated text watermark (ping-pong):**
+
+```swift
+TextWatermarkConfig(
+    text: "user@example.com",
+    y: 80,
+    color: 0xFFFF0000,
+    textSize: 18,
+    opacity: 0.5,
+    animation: WatermarkAnimation(type: .pingPong, duration: 10000)
+)
+```
+
+**Randomly jumping text watermark:**
+
+```swift
+TextWatermarkConfig(
+    text: "random-id",
+    color: 0xFF00FF00,
+    textSize: 14,
+    opacity: 0.6,
+    animation: WatermarkAnimation(type: .random, duration: 4000)
+)
+```
+
+:::note
+Text watermarks automatically respect the bottom subtitle band when captions are enabled and a subtitle track is active.
+:::
+
+---
+
+## Image Watermark (`ImageWatermarkConfig`)
+
+`ImageWatermarkConfig` displays a static image or animated GIF over the video content area.
+
+### Image Sources (`ImageWatermarkSource`)
+
+| Case | Description |
+| :--- | :--- |
+| `.url(String)` | Remote image URL fetched via `URLSession` and cached in memory (`NSCache`). |
+| `.asset(String, bundle: Bundle = .main)` | Asset catalog image name or file path relative to the bundle's resources (supports animated GIF files in bundle resources). |
+| `.bytes(Data)` | Raw encoded image bytes (PNG, JPEG, GIF, etc.), decoded off the main thread and cached by SHA-256 key. |
+
+### Parameters
+
+| Parameter | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `imageUrl` | `String` | — | HTTPS URL of the watermark image (required, PNG recommended) |
-| `width` | `Double` | `48` | Width in points (clamped to `>= 0`) |
-| `height` | `Double` | `48` | Height in points (clamped to `>= 0`) |
-| `x` | `Int64` | `92` | Horizontal position percentage (`0`–`100`, default places towards bottom-right) |
-| `y` | `Int64` | `88` | Vertical position percentage (`0`–`100`, default places towards bottom-right) |
-| `opacity` | `Double` | `1.0` | Opacity from `0.0` (transparent) to `1.0` (opaque) |
+| `source` | `ImageWatermarkSource` | *(required)* | Image source (`.url`, `.asset`, or `.bytes`). Convenience `init(imageUrl:...)` is also available and maps to `.url(imageUrl)`. |
+| `width` | `Double` | `48` | Display width in points (clamped to `>= 0`). |
+| `height` | `Double` | `48` | Display height in points (clamped to `>= 0`). |
+| `x` | `Int64` | `92` | Horizontal position percentage (`0...100`, clamped). Ignored when `animation` is `.pingPong` or `.random`. |
+| `y` | `Int64` | `88` | Vertical position percentage (`0...100`, clamped). Ignored when `animation` is `.random`. |
+| `opacity` | `Double` | `1.0` | Opacity in `0.0...1.0` (clamped). |
+| `showWhenControlsVisible` | `Bool` | `false` | When `false`, fades out while player controls are visible. Set to `true` to keep it visible. |
+| `cornerRadius` | `Double` | `0` | Corner radius in points applied to the displayed image rect (clamped to half the shorter displayed side; negative/non-finite values are treated as `0`). |
+| `animation` | `WatermarkAnimation?` | `nil` | Optional movement animation while video is playing (`nil` = static). |
+
+### Examples
+
+**From a remote URL:**
+
+```swift
+ImageWatermarkConfig(
+    imageUrl: "https://example.com/logo.png",
+    width: 48,
+    height: 48,
+    x: 92,
+    y: 88,
+    opacity: 0.9
+)
+```
+
+**From an Asset Catalog or Bundle resource (e.g., PNG or animated GIF):**
+
+```swift
+ImageWatermarkConfig(
+    source: .asset("sample-watermark"),
+    width: 50,
+    height: 50,
+    y: 80,
+    opacity: 0.9,
+    showWhenControlsVisible: true,
+    cornerRadius: 8,
+    animation: WatermarkAnimation(type: .pingPong)
+)
+```
+
+**From raw `Data` bytes:**
+
+```swift
+ImageWatermarkConfig(
+    source: .bytes(imageData),
+    width: 64,
+    height: 64,
+    x: 10,
+    y: 10,
+    opacity: 0.8,
+    cornerRadius: 12
+)
+```
 
 ---
 
-## WatermarkAnimation / WatermarkAnimationType
+## Animations (`WatermarkAnimation`)
 
-`WatermarkAnimation` is supported on `TextWatermarkConfig` and accepts `type` (`WatermarkAnimationType`) and `duration` in milliseconds (default `10000`, minimum `100`).
+Both text and image watermarks share `WatermarkAnimation`:
 
-Supported animation types:
-- **`pingPong`** (`.pingPong`): Moves the watermark horizontally from the left edge to the right edge and back, taking the configured duration per leg. Animated watermarks **ignore the initial x coordinate**; their y position is honored.
-- **`random`** (`.random`): Repositions the watermark to random coordinates across the active player view every `duration` milliseconds. Both `x` and `y` initial coordinates are randomized.
+```swift
+WatermarkAnimation(type: WatermarkAnimationType, duration: Int64 = 10000)
+```
 
----
+- **`.pingPong`**: Moves horizontally from the left edge to the right edge and back continuously.
+  - `duration`: One-way sweep duration in milliseconds (minimum `100` ms; default `10000` ms).
+  - `x` is ignored; `y` controls vertical placement.
+- **`.random`**: Periodically moves to a random position inside the video area.
+  - `duration`: Dwell interval in milliseconds between moves (minimum `100` ms; default `10000` ms).
+  - Both `x` and `y` are ignored.
 
-## Behavior & Features
+### Playback Sync & Layering
 
-- **Asynchronous Image Loading & Caching:** Remote images in `ImageWatermarkConfig` are fetched asynchronously and cached for smooth rendering.
-- **Controls Auto-Hide:** Image watermark overlays automatically fade out when player controls are visible and smoothly fade back in when controls are dismissed.
-- **Safe Positioning & Boundary Clamping:** Watermarks are kept fully visible inside the player view with a fixed inset, and automatically reposition on screen rotation, fullscreen transitions, and view resizing. Out-of-range `x`/`y` (`0`–`100`) and `opacity` (`0.0`–`1.0`) values are clamped to the nearest bound.
-- **Playback Sync:** Animated text watermarks pause while playback is not active (paused, buffering, ended) and resume smoothly from the paused position when playback resumes.
-- **Lifecycle Cleanup:** Overlays and running animation timers are cleanly torn down when the player view controller is deinitialized.
+- **Play/Pause Sync:** Watermark movement animations pause automatically when video playback pauses and resume from the same phase when playback resumes.
+- **Z-Order:** When multiple watermarks overlap, **earlier entries in the `setWatermarks([...])` array render on top** of later entries.
+- **Error Logging:** Invalid image URLs, failed network requests, non-2xx HTTP responses, and undecodable image payloads are logged to the console with the `[ImageWatermark]` prefix.
